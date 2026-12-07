@@ -4,6 +4,7 @@ pub mod models;
 pub mod parallel;
 pub mod progress;
 pub mod storage;
+pub mod capture;
 
 use std::path::Path;
 
