@@ -1,6 +1,6 @@
 [package]
 name = "model-registry"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 
 [dependencies]
@@ -26,10 +26,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1.0"
 thiserror = "2.0.21"
+tempfile = "3.27"
 
 
 [dev-dependencies]
-tempfile = "3.27"
 googletest = "0.14"
 
 [lib]

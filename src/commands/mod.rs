@@ -1,6 +1,7 @@
 pub mod complete;
 pub mod completion;
 pub mod delete;
+pub mod edit;
 pub mod fetch;
 pub mod info;
 pub mod init;
@@ -90,6 +91,7 @@ impl Registry {
         r.register(Box::new(tag::Tag::new()));
         r.register(Box::new(complete::Complete::new()));
         r.register(Box::new(delete::Delete::new()));
+        r.register(Box::new(edit::Edit::new()));
         r.register(Box::new(unlock::Unlock::new()));
         r.register(Box::new(fetch::Fetch::new()));
         r.register(Box::new(info::Info::new()));
