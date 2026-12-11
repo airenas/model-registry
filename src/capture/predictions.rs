@@ -1,9 +1,9 @@
-use aws_sdk_s3::primitives::ByteStream;
 use aws_sdk_s3::Client as S3Client;
+use aws_sdk_s3::primitives::ByteStream;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::fs::{self, OpenOptions};
@@ -56,7 +56,10 @@ pub enum StorageMode {
     Memory { max_records: usize },
     /// Append JSONL records to local files in `spool_dir`, rotate at `max_bytes` or `flush_interval`,
     /// upload to S3, and retain failed uploads for retry.
-    LocalFile { spool_dir: PathBuf, max_bytes: usize },
+    LocalFile {
+        spool_dir: PathBuf,
+        max_bytes: usize,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -233,18 +236,22 @@ async fn append_spool(
         None => (new_spool_file(spool_dir), 0),
     };
 
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path).await {
-        if file.write_all(bytes).await.is_ok() {
-            let next_size = current_size + bytes.len();
-            if next_size >= max_bytes {
-                let _ = file.flush().await;
-                drop(file);
-                upload_file(s3, config, &path, stats).await;
-            } else {
-                *active_spool = Some((path, next_size));
-            }
-            return;
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .await
+        && file.write_all(bytes).await.is_ok()
+    {
+        let next_size = current_size + bytes.len();
+        if next_size >= max_bytes {
+            let _ = file.flush().await;
+            drop(file);
+            upload_file(s3, config, &path, stats).await;
+        } else {
+            *active_spool = Some((path, next_size));
         }
+        return;
     }
 
     *active_spool = Some((path, current_size));
@@ -277,7 +284,10 @@ async fn flush_mem(
     let mut body = mem_lines.join("\n");
     body.push('\n');
     let bytes = body.into_bytes();
-    let key = object_key(&config.prefix, &format!("mem-{}-{}.jsonl", now_millis(), std::process::id()));
+    let key = object_key(
+        &config.prefix,
+        &format!("mem-{}-{}.jsonl", now_millis(), std::process::id()),
+    );
 
     if put_bytes(s3, &config.bucket, &key, bytes.clone()).await {
         stats.uploaded_batches.fetch_add(1, Ordering::Relaxed);
@@ -374,7 +384,11 @@ fn object_key(prefix: &str, filename: &str) -> String {
 }
 
 fn new_spool_file(dir: &Path) -> PathBuf {
-    dir.join(format!("pred-{}-{}.jsonl", now_millis(), std::process::id()))
+    dir.join(format!(
+        "pred-{}-{}.jsonl",
+        now_millis(),
+        std::process::id()
+    ))
 }
 
 fn now_millis() -> u128 {

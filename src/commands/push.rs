@@ -534,7 +534,11 @@ mod tests {
         }));
         let run = |extra: &[&str]| {
             let d = dir.path().to_str().unwrap();
-            let all = [&["push", "m:v1", d, "-b", "b"][..], extra].concat();
+            let all = [
+                &["push", "m:v1", d, "-b", "b", "-m", "test push"][..],
+                extra,
+            ]
+            .concat();
             let args = crate::commands::parse_for_test(cmd.definition(), &all).unwrap();
             cmd.run(&args, &mut Vec::new())
         };

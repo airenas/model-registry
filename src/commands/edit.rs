@@ -77,6 +77,39 @@ impl Command for Edit {
     }
 }
 
+fn edit_file(
+    storage: &dyn Storage,
+    key: &str,
+    editor: impl FnOnce(&Path) -> CmdResult,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let original = storage.get(key)?;
+    let mut file = tempfile::Builder::new().suffix(".json").tempfile()?;
+    file.write_all(&original)?;
+    file.flush()?;
+
+    let result: Result<bool, Box<dyn std::error::Error>> = (|| {
+        editor(file.path())?;
+        let edited = std::fs::read(file.path())?;
+        if edited == original {
+            return Ok(false);
+        }
+        storage.put(key, &edited)?;
+        Ok(true)
+    })();
+
+    match result {
+        Ok(changed) => Ok(changed),
+        Err(error) => match file.keep() {
+            Ok((_, path)) => {
+                Err(format!("{error}; local copy retained at {}", path.display()).into())
+            }
+            Err(keep_error) => {
+                Err(format!("{error}; failed to retain local copy: {keep_error}").into())
+            }
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,38 +251,5 @@ mod tests {
         assert!(error.contains(path.to_str().unwrap()));
         assert_eq!(std::fs::read(&path).unwrap(), b"edited");
         std::fs::remove_file(path).unwrap();
-    }
-}
-
-fn edit_file(
-    storage: &dyn Storage,
-    key: &str,
-    editor: impl FnOnce(&Path) -> CmdResult,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    let original = storage.get(key)?;
-    let mut file = tempfile::Builder::new().suffix(".json").tempfile()?;
-    file.write_all(&original)?;
-    file.flush()?;
-
-    let result: Result<bool, Box<dyn std::error::Error>> = (|| {
-        editor(file.path())?;
-        let edited = std::fs::read(file.path())?;
-        if edited == original {
-            return Ok(false);
-        }
-        storage.put(key, &edited)?;
-        Ok(true)
-    })();
-
-    match result {
-        Ok(changed) => Ok(changed),
-        Err(error) => match file.keep() {
-            Ok((_, path)) => {
-                Err(format!("{error}; local copy retained at {}", path.display()).into())
-            }
-            Err(keep_error) => {
-                Err(format!("{error}; failed to retain local copy: {keep_error}").into())
-            }
-        },
     }
 }

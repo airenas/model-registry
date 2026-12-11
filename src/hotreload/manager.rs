@@ -346,7 +346,7 @@ fn record_version(
         state.current = version.to_string();
     }
 
-    while state.versions.len() > keep_versions {
+    while state.versions.len() - 1 > keep_versions {
         let Some(idx) = state
             .versions
             .iter()
