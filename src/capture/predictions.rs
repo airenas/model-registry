@@ -1,4 +1,5 @@
 use aws_sdk_s3::Client as S3Client;
+use aws_sdk_s3::error::DisplayErrorContext;
 use aws_sdk_s3::primitives::ByteStream;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -153,8 +154,7 @@ impl PredictionLogger {
             .send(Command::Flush(done_tx))
             .await
             .map_err(|_| PredictionLogError::WorkerClosed)?;
-        let _ = done_rx.await;
-        Ok(())
+        done_rx.await.map_err(|_| PredictionLogError::WorkerClosed)
     }
 
     pub fn stats(&self) -> PredictionLogStats {
@@ -183,6 +183,9 @@ async fn flusher_loop(
     if let Some(ref fb_dir) = config.fallback_spool_dir {
         let _ = fs::create_dir_all(fb_dir).await;
     }
+
+    ticker.tick().await;
+    retry_directories(&s3, &config, &stats).await;
 
     loop {
         tokio::select! {
@@ -365,13 +368,23 @@ async fn retry_dir_files(
 }
 
 async fn put_bytes(s3: &S3Client, bucket: &str, key: &str, bytes: Vec<u8>) -> bool {
-    s3.put_object()
+    match s3
+        .put_object()
         .bucket(bucket)
         .key(key)
         .body(ByteStream::from(bytes))
         .send()
         .await
-        .is_ok()
+    {
+        Ok(_) => true,
+        Err(error) => {
+            log::error!(
+                "Failed to upload predictions to s3://{bucket}/{key}: {}",
+                DisplayErrorContext(error)
+            );
+            false
+        }
+    }
 }
 
 fn object_key(prefix: &str, filename: &str) -> String {
@@ -396,4 +409,31 @@ fn now_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn flush_reports_a_dropped_acknowledgement() {
+        let (tx, mut rx) = mpsc::channel(1);
+        let logger = PredictionLogger {
+            tx,
+            stats: Arc::new(StatsCounters {
+                queued: AtomicU64::new(0),
+                dropped: AtomicU64::new(0),
+                uploaded_batches: AtomicU64::new(0),
+                failed_uploads: AtomicU64::new(0),
+            }),
+        };
+        let worker = tokio::spawn(async move {
+            assert!(matches!(rx.recv().await, Some(Command::Flush(_))));
+        });
+        assert!(matches!(
+            logger.flush().await,
+            Err(PredictionLogError::WorkerClosed)
+        ));
+        worker.await.unwrap();
+    }
 }

@@ -76,7 +76,7 @@ impl<M: LoadableModel> ModelManager<M> {
                         version
                     }
                 };
-                let model = load_validated::<M>(&base_dir, &version)?;
+                let model = load_validated::<M>(&base_dir, &name, &version)?;
                 log::info!("Model {} loaded from disk successfully", version);
                 record_version(&base_dir, &version, true, true, opts.keep_versions)?;
                 Ok((model, version))
@@ -154,7 +154,7 @@ impl<M: LoadableModel> ModelManager<M> {
                 log::info!("New version available: {}", remote_version);
                 download(&base_dir, storage.as_ref(), &name, &tag)?;
             }
-            match load_validated::<M>(&base_dir, &remote_version) {
+            match load_validated::<M>(&base_dir, &name, &remote_version) {
                 Ok(model) => {
                     log::info!("Loaded new model from disk successfully");
                     record_version(&base_dir, &remote_version, true, true, keep_versions)?;
@@ -306,8 +306,8 @@ fn read_state(base_dir: &Path) -> Result<Option<LocalState>, Box<dyn std::error:
     Err(format!("invalid {}", file.display()).into())
 }
 
-fn load_validated<M: LoadableModel>(base_dir: &Path, version: &str) -> Result<M, M::Error> {
-    let model = M::load_from_disk(&base_dir.join(version), version)?;
+fn load_validated<M: LoadableModel>(base_dir: &Path, name: &str, version: &str) -> Result<M, M::Error> {
+    let model = M::load_from_disk(&base_dir.join(version), name, version)?;
     model.validate()?;
     Ok(model)
 }
@@ -396,6 +396,7 @@ mod tests {
     use std::io;
 
     struct TestModel {
+        name: String,
         version: String,
         content: String,
     }
@@ -403,9 +404,10 @@ mod tests {
     impl LoadableModel for TestModel {
         type Error = io::Error;
 
-        fn load_from_disk(path: &Path, version: &str) -> Result<Self, Self::Error> {
+        fn load_from_disk(path: &Path, name: &str, version: &str) -> Result<Self, Self::Error> {
             Ok(Self {
                 version: version.to_string(),
+                name: name.to_string(),
                 content: std::fs::read_to_string(path.join("model.txt"))?,
             })
         }

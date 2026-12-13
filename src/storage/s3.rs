@@ -397,6 +397,11 @@ impl S3Storage {
             bucket: bucket.to_string(),
         })
     }
+
+    /// Returns a client using the same connection settings as this storage.
+    pub fn client(&self) -> Client {
+        self.client.clone()
+    }
 }
 
 impl Drop for S3Storage {
@@ -438,7 +443,15 @@ impl Storage for S3Storage {
                 .bucket(&self.bucket)
                 .key(key)
                 .send()
-                .await?;
+                .await
+                .map_err(|e| {
+                    format!(
+                        "GetObject s3://{}/{}: {}",
+                        self.bucket,
+                        key,
+                        DisplayErrorContext(e)
+                    )
+                })?;
             Ok(resp.body.collect().await?.into_bytes().to_vec())
         })
     }
