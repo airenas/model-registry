@@ -87,6 +87,39 @@ impl Default for PredictionLogConfig {
     }
 }
 
+impl PredictionLogConfig {
+    pub fn with_bucket(self, bucket: impl Into<String>) -> Self {
+        let mut config = self;
+        config.bucket = bucket.into();
+        config
+    }
+    pub fn with_prefix(self, prefix: impl Into<String>) -> Self {
+        let mut config = self;
+        config.prefix = prefix.into();
+        config
+    }
+    pub fn with_flush_interval(self, flush_interval: Duration) -> Self {
+        let mut config = self;
+        config.flush_interval = flush_interval;
+        config
+    }
+    pub fn with_channel_capacity(self, channel_capacity: usize) -> Self {
+        let mut config = self;
+        config.channel_capacity = channel_capacity;
+        config
+    }
+    pub fn with_mode(self, mode: StorageMode) -> Self {
+        let mut config = self;
+        config.mode = mode;
+        config
+    }
+    pub fn with_fallback_spool_dir(self, fallback_spool_dir: PathBuf) -> Self {
+        let mut config = self;
+        config.fallback_spool_dir = Some(fallback_spool_dir);
+        config
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PredictionLogStats {
     pub queued: u64,
